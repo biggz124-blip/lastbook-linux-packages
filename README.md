@@ -141,18 +141,45 @@ Without a key, installs use `--no-gpg-verify`. To sign: create a key, pass `--gp
 (base64 of the public key) to the `[Flatpak Repo]` file that `flatpak/publish-repo.sh` writes. Keep the private
 key out of this repository.
 
-## Building for Flathub
+## Flathub
 
-Flathub builds without a network, so the `pip` step in the manifest would not run there. Replace it with the
-same four pins as hashed sources: `flatpak-pip-generator` from
+This is not on Flathub, and the package in this repository would not be accepted there. Four of Flathub's
+requirements stand in the way, in order of size:
+
+1. **Built from source.** An application whose source is available must be built entirely from source, with
+   every dependency pinned as a hashed source and no network during the build (`--share=network` in
+   `build-args` is explicitly refused). This package repacks upstream's `.deb`, which is a prebuilt binary.
+   `extra-data` is the one way to ship binaries on Flathub, and it exists for sources that cannot be
+   redistributed; Lastbook is MIT.
+2. **A setup file that upstream does not publish.** A from-source build would need `setup/manifest-v1.json`,
+   which `packaging/release_manifest.py` writes from a release folder that is not in the upstream repository,
+   and it is not served at `https://downloads.lastbook.org/setup/manifest-v1.json` either (404). Without it,
+   setup has no manifest to check the library downloads against.
+3. **The application ID.** `org.lastbook.Lastbook` belongs to the project that controls `lastbook.org`; a
+   third-party submission would need a code-hosting ID such as `io.github.<user>.Lastbook`, with the metainfo
+   ID changed to match, and Flathub expects the metainfo to live in the upstream project rather than in the
+   submission.
+4. **Their AI policy.** Flathub says: "Flathub manifests must not contain AI-generated or AI-assisted content",
+   and "AI tools or agents must not open or automate Flathub submission pull requests, or generate their commit
+   messages, descriptions, review comments, or replies." So the submission is one a person writes and opens, with
+   AI help disclosed to the reviewers.
+
+The realistic routes, in order: ask the Lastbook project to package its own app for Flathub (they own the app
+ID, the release manifest and the domain), or submit it yourself as a third-party app after writing a from-source
+manifest by hand. Either way the pip pins become hashed sources — `flatpak-pip-generator` from
 [flathub-infra/flatpak-builder-tools](https://github.com/flathub-infra/flatpak-builder-tools) writes that JSON
-for `flatpak/requirements.txt`, and its `build-commands` install with `--no-index --target
-${FLATPAK_DEST}/lastbook/lib` instead. Flathub also wants the app's own icon and metainfo, both of which are
-here (`flatpak/org.lastbook.Lastbook.metainfo.xml`).
+for `flatpak/requirements.txt` — and the build installs them with `--no-index --target
+${FLATPAK_DEST}/lastbook/lib`.
 
-## What was not checked here
+Until then, the repository described above gives the same install and the same self-updates, without Flathub.
 
-Neither package has been built in this chat (there is no Linux machine in it); the `Build` workflow is what
-compiles and runs them, and a release is what gets the results out. The two things most worth a look in the
-first build's log are whether the SDK's `python3 -m pip` accepts the pins for the runtime's `python3`, and
-whether `appimagetool` writes the `.zsync` (`zsyncmake` is installed in the workflow).
+## What was checked, and what was not
+
+Both packages build in the `Build` workflow on `ubuntu-24.04`: the AppImage in 38 seconds, the Flatpak in
+2 minutes 27 seconds. That covers the two official packages and their checksums, the unpacking of both, the
+wheel install for the runtime's `python3`, the app's prebuilt GStreamer plugin, `appimagetool` and its `.zsync`,
+and `flatpak build-bundle`.
+
+What no build shows is the app itself running: the window, the library, video playback, the map and setup were
+not opened here — a GitHub runner has no display, and this chat has no Linux machine. The first run on a real
+desktop is what confirms those, plus `flatpak update` and AppImageUpdate once a tag has published a release.
